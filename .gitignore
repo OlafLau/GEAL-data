@@ -1,9 +1,6 @@
 .DS_Store
-*.zip
-*.pdf
-*.png
-*.svg
-*.pptx
-*.key
-*.log
-*.aux
+__pycache__/
+.venv/
+plots/
+common/JuSurrogate/Manifest.toml
+common/SCFT/Manifest.toml

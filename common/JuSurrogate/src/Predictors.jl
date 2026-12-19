@@ -5,8 +5,6 @@ using Optim
 
 export solve_gce_root, solve_ge_optim
 
-# === 基础映射函数 (manuscript Eq.3-5) ===
-"""μ → ϕ: 在区间 rng 内扫描代理化学势曲线，找到真实变号子区间后求精确根"""
 function μ2ϕ(μ, mu_c, rng; npts=200)
     xs = range(rng[1], rng[2]; length=npts)
     fs = mu_c.(xs) .- μ
@@ -15,25 +13,15 @@ function μ2ϕ(μ, mu_c, rng; npts=200)
             return find_zero(ϕ -> mu_c(ϕ) - μ, (xs[i], xs[i+1]))
         end
     end
-    # 若扫描整个区间均无变号，说明当前代理的化学势不覆盖该 μ，无法求解
-    error("μ2ϕ: 在区间 $(rng) 内未找到 mu_c(ϕ) = $μ 的根，当前代理模型不覆盖该化学势值")
+    error("No root of mu_c(ϕ) = $μ in $rng.")
 end
 
-"""ϕ → Fg: Legendre 变换 Fg = F(ϕ) - μ(ϕ)·ϕ"""
 ϕ2Fg(ϕ, F_c, mu_c) = F_c(ϕ) - mu_c(ϕ) * ϕ
 
-"""μ → Fg: 在指定相范围内完成 μ→ϕ→Fg 映射链"""
 μ2Fg(μ, F_c, mu_c, rng) = ϕ2Fg(μ2ϕ(μ, mu_c, rng), F_c, mu_c)
 
-"""
-    phase_ranges(mu_c, search_range)
-自动检测 μ(ϕ) 的 spinodal 极值点，划分 α/β 相搜索区间。
-α 相: [ϕ_start, ϕ_spinodal_max]（μ(ϕ) 单调递增的左支）
-β 相: [ϕ_spinodal_min, ϕ_end]（μ(ϕ) 单调递增的右支）
-返回: (rng_α, rng_β, (μ_lo, μ_hi)) 或 nothing。
-"""
+# Split the composition interval at the two spinodals.
 function phase_ranges(mu_c, search_range)
-    # 安全求值，跳过可能外推失败的点
     mus = [
         try
             mu_c(x)
@@ -44,25 +32,17 @@ function phase_ranges(mu_c, search_range)
     any(isnan, mus) && (mus = collect(skipmissing(replace(mus, NaN => missing))))
     length(mus) < 3 && return nothing
     dmu = diff(mus)
-    # 局部极大: μ(ϕ) 从递增变递减 → α/unstable 分界
     i_max = findfirst(i -> dmu[i] >= 0 && dmu[i+1] < 0, 1:length(dmu)-1)
-    # 局部极小: μ(ϕ) 从递减变递增 → unstable/β 分界
     i_min = findlast(i -> dmu[i] < 0 && dmu[i+1] >= 0, 1:length(dmu)-1)
     (i_max === nothing || i_min === nothing) && return nothing
     rng_α = (search_range[1], search_range[i_max+1])
     rng_β = (search_range[i_min+1], search_range[end])
-    μ_lo = mus[i_min+1]   # μ(ϕ) 局部极小值
-    μ_hi = mus[i_max+1]   # μ(ϕ) 局部极大值
+    μ_lo = mus[i_min+1]
+    μ_hi = mus[i_max+1]
     return rng_α, rng_β, (μ_lo, μ_hi)
 end
 
-# === GCE 求根法 ===
-
-"""
-    solve_gce_root(F_c, mu_c, search_range; method=Bisection())
-单函数版本：同一自由能曲线（如 DIS-DIS 共存）。
-自动检测 spinodal 分割 α/β 相区间，用 find_zero 单根搜索避免根分配歧义。
-"""
+# Find the chemical potential at which the two grand potentials agree.
 function solve_gce_root(F_c, mu_c, search_range; method=Bisection())
     try
         res = phase_ranges(mu_c, search_range)
@@ -70,7 +50,6 @@ function solve_gce_root(F_c, mu_c, search_range; method=Bisection())
         rng_α, rng_β, (μ_lo, μ_hi) = res
         μ_hi <= μ_lo && return (NaN, NaN, NaN, NaN)
 
-        # 在 ϕ 空间均匀采样 μ 值作为测试点
         idx = round.(Int, range(1, length(search_range), length=100))
         mus_sampled = [
             try
@@ -82,7 +61,6 @@ function solve_gce_root(F_c, mu_c, search_range; method=Bisection())
         m_tests = sort(filter(m -> !isnan(m) && μ_lo + 1e-8 < m < μ_hi - 1e-8, mus_sampled))
         isempty(m_tests) && return (NaN, NaN, NaN, NaN)
 
-        # ΔFg(μ) = Fg_α(μ) - Fg_β(μ)，各相在各自区间内求根
         function delta_Fg(m)
             try
                 return μ2Fg(m, F_c, mu_c, rng_α) - μ2Fg(m, F_c, mu_c, rng_β)
@@ -93,7 +71,6 @@ function solve_gce_root(F_c, mu_c, search_range; method=Bisection())
 
         dF_vals = [delta_Fg(mt) for mt in m_tests]
 
-        # 寻找变号区间
         bracket = nothing
         for i in 1:length(dF_vals)-1
             if !isnan(dF_vals[i]) && !isnan(dF_vals[i+1]) && dF_vals[i] * dF_vals[i+1] <= 0
@@ -113,11 +90,6 @@ function solve_gce_root(F_c, mu_c, search_range; method=Bisection())
     end
 end
 
-"""
-    solve_gce_root(F_ca, mu_ca, F_cb, mu_cb, search_range; method=Bisection())
-双函数版本：两个独立的自由能表面（如有序相-无序相共存）。
-各相有独立的自由能函数，分别在全域搜索。
-"""
 function solve_gce_root(F_ca, mu_ca, F_cb, mu_cb, ra, rb, mu_low, mu_up; method=Bisection())
     if mu_up <= mu_low || isnan(mu_low)
         return (NaN, NaN, NaN, NaN)
@@ -140,17 +112,7 @@ function solve_gce_root(F_ca, mu_ca, F_cb, mu_cb, ra, rb, mu_low, mu_up; method=
     return (pa_sol, pb_sol, mu_sol, Fg_sol)
 end
 
-# === GE 优化法 ===
-
-"""
-    solve_ge_optim(F_c, mu_c, search_range; initial_guess=nothing, method=BFGS())
-使用 Gibbs 系综(GE)条件通过 Optim 极小化总自由能(Lever Rule)。
-F_c: 代理模型返回的自由能函数
-mu_c: 代理模型返回的偏导（化学势）函数
-search_range: 提供域边界以设置约束（比如 range(0.01, 0.99, length=100)）
-method: 指定内部优化算法，支持 BFGS() (默认), LBFGS(), GradientDescent(), ConjugateGradient() 等。
-返回: (ϕ_α, ϕ_β, μ, Fg) 或在无解时返回 NaN 元组。
-"""
+# Minimize the lever-rule free energy at fixed overall composition.
 function solve_ge_optim(F_c, mu_c, search_range; initial_guess=nothing, method=BFGS())
     return solve_ge_optim(F_c, mu_c, F_c, mu_c, search_range, search_range; initial_guess=initial_guess, method=method)
 end

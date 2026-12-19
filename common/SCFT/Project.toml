@@ -1,0 +1,16 @@
+[deps]
+CubicHermiteSpline = "2338ea46-7d83-48cf-b44e-cf8e0b5b9cc1"
+DelaunayTriangulation = "927a84f5-c5f4-47a5-9785-b46e178433df"
+HDF5 = "f67ccb44-e63f-5c2f-98bd-6dc0ccc4ba2f"
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+NLsolve = "2774e3e8-f4cf-5e23-947b-6d7e65073b56"
+Optim = "429524aa-4258-5aef-a3af-852621145aeb"
+Polymer = "3c6f16a5-7773-4db2-b4fd-b1ef4c83c671"
+Polyorder = "7de1a322-a2ac-410e-a07d-299ee5a56611"
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+Scattering = "a5c306d0-0a40-4008-a012-bc604123031d"
+Roots = "f2b01f46-fcfa-551c-844a-d8ac1e96c665"
+
+[compat]
+Polyorder = "=0.31.1"
+CubicHermiteSpline = "=0.3.3"

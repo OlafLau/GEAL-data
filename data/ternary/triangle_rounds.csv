@@ -1,0 +1,4 @@
+equilibrium,rounds,mu_tolerance,Fg_tolerance
+HFD,6,1e-3,5e-4
+LDD,8,1e-3,1e-4
+LHD,14,2e-5,1e-6
